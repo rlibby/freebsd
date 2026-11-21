@@ -1387,8 +1387,8 @@ die_base_type2enc(dwarf_t *dw, Dwarf_Off off, Dwarf_Unsigned enc, size_t sz)
 		map++;
 	}
 
-	terminate("die %llu: unrecognized real type size %u\n", off, sz);
-	/*NOTREACHED*/
+	warning("die %llu: unrecognized real type size %u; treating as "
+	    "opaque data\n", off, sz);
 	return (0);
 }
 
@@ -1430,9 +1430,20 @@ die_base_from_dwarf(dwarf_t *dw, Dwarf_Die base, Dwarf_Off off, size_t sz)
 	case DW_ATE_SUN_imaginary_float:
 	case DW_ATE_SUN_interval_float:
 #endif
-		intr->intr_type = INTR_REAL;
-		intr->intr_signed = 1;
 		intr->intr_fformat = die_base_type2enc(dw, off, enc, sz);
+		if (intr->intr_fformat != 0) {
+			intr->intr_type = INTR_REAL;
+			intr->intr_signed = 1;
+		} else {
+			/*
+			 * CTF has no encoding for this size (e.g. a 2-byte
+			 * _Float16 pulled in unused via <immintrin.h>).
+			 * Represent it as raw unsigned bits instead of
+			 * failing the whole conversion.
+			 */
+			intr->intr_type = INTR_INT;
+			intr->intr_signed = 0;
+		}
 		break;
 	default:
 		terminate("die %llu: unknown base type encoding 0x%llx\n",
@@ -1906,7 +1917,7 @@ should_have_dwarf(Elf *elf)
 
 /*ARGSUSED*/
 int
-dw_read(tdata_t *td, Elf *elf, char *filename __unused)
+dw_read(tdata_t *td, Elf *elf, char *filename)
 {
 	Dwarf_Unsigned abboff, hdrlen, lang, nxthdr;
 	Dwarf_Half vers, addrsz, offsz;
@@ -1954,12 +1965,18 @@ dw_read(tdata_t *td, Elf *elf, char *filename __unused)
 		else
 			terminate("rc = %d %s\n", rc, dwarf_errmsg(dw.dw_err));
 	}
-	if ((cu = die_sibling(&dw, NULL)) == NULL ||
-	    (((child = die_child(&dw, cu)) == NULL) &&
-	    should_have_dwarf(elf))) {
+	if ((cu = die_sibling(&dw, NULL)) == NULL) {
 		terminate("file does not contain dwarf type data "
 		    "(try compiling with -g)\n");
-	} else if (child == NULL) {
+	}
+	if ((child = die_child(&dw, cu)) == NULL) {
+		/*
+		 * asm files may legitimately have symbols but no DWARF type
+		 * data, e.g. when assembled by gcc.
+		 */
+		if (should_have_dwarf(elf))
+			warning("%s doesn't have type data to convert\n",
+			    filename);
 		return (0);
 	}
 
