@@ -102,6 +102,16 @@ file_read(tdata_t *td, char *filename, int ignore_non_c)
 		    elf_errmsg(-1));
 	}
 
+	/*
+	 * An asm file's body may be entirely #if'd out for this toolchain,
+	 * leaving an object with no symbol table at all.  There's nothing
+	 * to attach type data to; let the caller's "nothing to convert"
+	 * path handle it rather than failing deep in some later stage that
+	 * assumes a symbol table exists.
+	 */
+	if (findelfsecidx(elf, filename, dynsym ? ".dynsym" : ".symtab") < 0)
+		return (0);
+
 	source_types = built_source_types(elf, filename);
 
 	if ((source_types == SOURCE_NONE || (source_types & SOURCE_UNKNOWN)) &&
