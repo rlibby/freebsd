@@ -123,6 +123,7 @@ OLD_FILES+=usr/share/man/man4/i386/glxiic.4.gz
 OLD_FILES+=usr/share/man/man4/glxiic.4.gz
 
 # 20261201: Retire vte(4)
+OLD_FILES+=usr/share/man/man4/if_vte.4.gz
 OLD_FILES+=usr/share/man/man4/vte.4.gz
 OLD_FILES+=usr/share/man/man4/if_vte.4.gz
 
