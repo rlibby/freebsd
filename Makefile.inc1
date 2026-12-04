@@ -690,15 +690,16 @@ MKTEMP=mktemp
 .endif
 INSTALLTMP!=	${MKTEMP} -d -u -t install
 
-.if ${.MAKE.OS} == "FreeBSD"
-# When building on FreeBSD we always copy the host tools instead of linking
-# into INSTALLTMP to avoid issues with incompatible libraries (see r364030).
-# Note: we could create links if we don't intend to update the current machine.
+# When installing over the running system, i.e. updating this host itself, we
+# copy the host tools into INSTALLTMP to avoid issues with incompatible
+# libraries (see 33176cdc87a6 / r364030).  Otherwise, for installs to a
+# non-root DESTDIR, including for cross builds, we just link the host tools
+# into INSTALLTMP to keep the infrastructure simple.  Additionally, copying the
+# host tools to another directory with cp results in AMFI Launch Constraint
+# Violations on macOS Ventura as part of its System Integrity Protection.
+.if ${.MAKE.OS} == "FreeBSD" && (empty(DESTDIR) || ${DESTDIR:tA} == "/")
 INSTALLTMP_COPY_HOST_TOOL=cp
 .else
-# However, this is not necessary on Linux/macOS. Additionally, copying the host
-# tools to another directory with cp results in AMFI Launch Constraint
-# Violations on macOS Ventura as part of its System Integrity Protection.
 INSTALLTMP_COPY_HOST_TOOL=ln -s
 .endif
 .endif
@@ -1410,7 +1411,7 @@ __installcheck_UGID: .PHONY
 # supported by the currently running kernel), abort the installation.
 #
 .if !make(distributeworld) && ${MK_RESCUE} != "no" && \
-    (empty(DESTDIR) || ${DESTDIR} == "/") && empty(BYPASS_INSTALLCHECK_SH)
+    (empty(DESTDIR) || ${DESTDIR:tA} == "/") && empty(BYPASS_INSTALLCHECK_SH)
 _installcheck_world: __installcheck_sh_check
 __installcheck_sh_check: .PHONY
 	@if [ "`${OBJTOP}/rescue/rescue/rescue sh -c 'echo OK'`" != \
